@@ -1,3 +1,5 @@
+import mongoose from "mongoose";
+
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { ApiError } from "../utils/ApiError.js";
 import { ApiResponse } from "../utils/ApiResponse.js";
@@ -59,6 +61,10 @@ const setLog = asyncHandler(async (req, res) => {
   }
 
   // 7. Validate habit ownership
+  if (!mongoose.isValidObjectId(habitId)) {
+    throw new ApiError(400, "Invalid habit id");
+  }
+
   const habit = await Habit.findOne({
     _id: habitId,
     userId: user._id,
@@ -69,12 +75,17 @@ const setLog = asyncHandler(async (req, res) => {
     throw new ApiError(404, "Habit not found");
   }
 
-  // 8. Check whether habit is scheduled
+  // 8. Paused habits cannot be logged
+  if (!habit.isActive) {
+    throw new ApiError(400, "This habit is paused. Resume it to log progress");
+  }
+
+  // 9. Check whether habit is scheduled
   if (!isScheduled(habit, date)) {
     throw new ApiError(400, "Habit is not scheduled for this date");
   }
 
-  // 9. Create or update habit log
+  // 10. Create or update habit log
   const log = await HabitLog.findOneAndUpdate(
     {
       userId: user._id,
@@ -100,7 +111,7 @@ const setLog = asyncHandler(async (req, res) => {
     }
   );
 
-  // 10. Synchronize cached streak statistics
+  // 11. Synchronize cached streak statistics
   const streak = await syncHabitStreak(habit, today);
 
   return res.status(200).json(
@@ -241,6 +252,10 @@ const getHabitHistory = asyncHandler(async (req, res) => {
   }
 
   // 2. Check habit ownership
+  if (!mongoose.isValidObjectId(habitId)) {
+    throw new ApiError(400, "Invalid habit id");
+  }
+
   const habit = await Habit.findOne({
     _id: habitId,
     userId: user._id,

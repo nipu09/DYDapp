@@ -13,6 +13,7 @@ import {
 
 import {
   calculateHeatmap,
+  calculateYearHeatmap,
   calculateHabitAnalytics,
   calculateWeeklyAnalytics,
   calculateHabitPerformance,
@@ -114,6 +115,55 @@ export const getHeatmap = asyncHandler(async (req, res) => {
       "Heatmap fetched successfully",
     ),
   );
+});
+
+
+// 1b. YEAR HEATMAP
+// GET /api/v1/analytics/year-heatmap?year=YYYY
+
+export const getYearHeatmap = asyncHandler(async (req, res) => {
+  const userId = req.user?._id;
+
+  if (!userId) {
+    throw new ApiError(401, "Unauthorized request");
+  }
+
+  const today = await getUserToday(userId);
+
+  const year =
+    req.query.year === undefined
+      ? Number(today.slice(0, 4))
+      : Number(req.query.year);
+
+  if (!Number.isInteger(year) || year < 2000 || year > 2100) {
+    throw new ApiError(400, "Invalid year");
+  }
+
+  if (year > Number(today.slice(0, 4))) {
+    throw new ApiError(400, "Future year data is not available");
+  }
+
+  const yearStart = `${year}-01-01`;
+  const yearEnd = `${year}-12-31`;
+  const endDate = yearEnd < today ? yearEnd : today;
+
+  const habits = await getActiveHabits(userId);
+
+  const habitIds = getHabitIds(habits);
+
+  const logs = habitIds.length
+    ? await HabitLog.find({
+        userId,
+        habitId: { $in: habitIds },
+        date: { $gte: yearStart, $lte: endDate },
+      }).select("habitId date status")
+    : [];
+
+  const heatmap = calculateYearHeatmap({ habits, logs, year, endDate });
+
+  return res
+    .status(200)
+    .json(new ApiResponse(200, heatmap, "Year heatmap fetched successfully"));
 });
 
 

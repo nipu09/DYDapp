@@ -1,38 +1,36 @@
 import { useMemo } from "react";
 
-const HALF = 1;
-const DONE = 2;
-
-const LABEL = {
-  0: "No activity",
-  1: "Partially completed",
-  2: "All habits completed",
-};
+import { localDate } from "../../utils/heatmap";
 
 const MONTHS = [
   "Jan", "Feb", "Mar", "Apr", "May", "Jun",
   "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
 ];
 
-const fmt = (date) => {
-  const y = date.getFullYear();
-  const m = String(date.getMonth() + 1).padStart(2, "0");
-  const d = String(date.getDate()).padStart(2, "0");
-  return `${y}-${m}-${d}`;
-};
+// Five levels: 0 = nothing, 4 = everything done
+export const LEVEL_FILL = [
+  "bg-white/5 border-white/10",
+  "bg-grape/40 border-grape/40",
+  "bg-grape border-grape",
+  "bg-lime/60 border-lime/60",
+  "bg-lime border-lime",
+];
 
-const FILL = {
-  0: "bg-white/5 border-white/10",
-  [HALF]: "bg-grape border-grape",
-  [DONE]: "bg-lime border-lime",
-};
-
-export const cellCls = (v) =>
-  `inline-block size-[15px] rounded-[4px] border p-0 ${FILL[v] || FILL[0]}`;
-
-export default function Heatmap({ year, view, log, onCycle }) {
-  const today = new Date();
-  const todayKey = fmt(today);
+/**
+ * GitHub-style yearly heatmap.
+ *
+ *  - year:   the calendar year to draw
+ *  - view:   "year" (continuous) or "months" (a gap between months)
+ *  - levels: { "YYYY-MM-DD": 0-4 }
+ *  - labels: { "YYYY-MM-DD": "text for the tooltip" } (optional)
+ */
+export default function Heatmap({
+  year,
+  view = "year",
+  levels = {},
+  labels = {},
+}) {
+  const todayKey = localDate();
 
   const { cells, monthCols } = useMemo(() => {
     const first = new Date(year, 0, 1);
@@ -56,35 +54,33 @@ export default function Heatmap({ year, view, log, onCycle }) {
         }
       }
 
-      cells.push(new Date(d));
+      cells.push(localDate(d));
     }
 
     return { cells, monthCols };
   }, [year, view]);
 
-  const renderCell = (d, i) => {
-    if (!d) {
+  const renderCell = (key, i) => {
+    if (!key) {
       return <i key={i} className="size-[15px]" />;
     }
 
-    const k = fmt(d);
-    const v = log[k] || 0;
-    const future = d > today && k !== todayKey;
+    const future = key > todayKey;
+    const level = levels[key] || 0;
+    const text = future
+      ? "Upcoming"
+      : labels[key] || (level === 0 ? "No activity" : "Some activity");
 
     return (
-      <button
+      <div
         key={i}
-        disabled={future}
-        onClick={() => onCycle(k)}
-        title={`${d.toDateString()} · ${LABEL[v]}`}
-        aria-label={`${d.toDateString()}: ${LABEL[v]}`}
+        title={`${key}: ${text}`}
+        aria-label={`${key}: ${text}`}
         className={`
-          ${cellCls(v)}
-          relative cursor-pointer transition-all duration-150
-          enabled:hover:z-10 enabled:hover:scale-125
-          enabled:hover:ring-2 enabled:hover:ring-lime/40
-          disabled:cursor-default disabled:opacity-20
-          ${k === todayKey ? "outline-2 outline-offset-2 outline-lime" : ""}
+          inline-block size-[15px] rounded-[4px] border
+          ${LEVEL_FILL[level]}
+          ${future ? "opacity-20" : ""}
+          ${key === todayKey ? "outline-2 outline-offset-2 outline-lime" : ""}
         `}
       />
     );
@@ -125,6 +121,21 @@ export default function Heatmap({ year, view, log, onCycle }) {
       >
         {cells.map(renderCell)}
       </div>
+    </div>
+  );
+}
+
+// Small "Less ... More" legend used under the heatmaps
+export function HeatmapLegend() {
+  return (
+    <div className="flex items-center gap-2">
+      <span className="text-[10px] font-semibold text-white/40">Less</span>
+
+      {LEVEL_FILL.map((fill, i) => (
+        <div key={i} className={`size-3 rounded-[3px] border ${fill}`} />
+      ))}
+
+      <span className="text-[10px] font-semibold text-white/40">More</span>
     </div>
   );
 }

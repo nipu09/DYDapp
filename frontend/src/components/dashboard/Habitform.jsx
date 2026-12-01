@@ -1,5 +1,8 @@
 import React, { useState } from "react";
 
+import { createHabit } from "../../api/habit";
+import { localDate } from "../../utils/heatmap";
+
 import {
   X,
   Plus,
@@ -71,13 +74,15 @@ const initialForm = {
   frequency: "daily",
   daysOfWeek: [],
   targetCount: 1,
-  startDate: new Date().toISOString().slice(0, 10),
+  startDate: localDate(),
   endDate: "",
 };
 
 const HabitForm = ({ onClose, onHabitAdded }) => {
-  const [form, setForm] = useState(initialForm);
+  // The start date is read when the form opens, so it is always "today"
+  const [form, setForm] = useState(() => ({ ...initialForm, startDate: localDate() }));
   const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
 
   // UPDATE FORM FIELDS
   const updateField = (field, value) => {
@@ -97,8 +102,8 @@ const HabitForm = ({ onClose, onHabitAdded }) => {
     }));
   };
 
-  // FORM SUBMISSION (FRONTEND ONLY)
-  const handleSubmit = (e) => {
+  // FORM SUBMISSION
+  const handleSubmit = async (e) => {
     e.preventDefault();
 
     setError("");
@@ -113,14 +118,34 @@ const HabitForm = ({ onClose, onHabitAdded }) => {
       return;
     }
 
-    // PASS FORM DATA TO PARENT
-    if (onHabitAdded) {
-      onHabitAdded(form);
+    if (form.endDate && form.startDate && form.endDate < form.startDate) {
+      setError("End date cannot be before start date.");
+      return;
     }
 
-    console.log("New Habit:", form);
+    try {
+      setLoading(true);
 
-    onClose();
+      const response = await createHabit({
+        ...form,
+        title: form.title.trim(),
+        description: form.description.trim(),
+        targetCount: Number(form.targetCount) || 1,
+        daysOfWeek: form.frequency === "weekly" ? form.daysOfWeek : [],
+        endDate: form.endDate || null,
+      });
+
+      // Let the parent refresh its list, then close
+      onHabitAdded?.(response.data);
+      onClose();
+    } catch (err) {
+      setError(
+        err.response?.data?.message ||
+          "Could not create the habit. Please try again.",
+      );
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -435,10 +460,11 @@ const HabitForm = ({ onClose, onHabitAdded }) => {
 
             <button
               type="submit"
-              className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-lime px-6 py-3 text-sm font-extrabold text-ink transition hover:bg-white"
+              disabled={loading}
+              className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-lime px-6 py-3 text-sm font-extrabold text-ink transition hover:bg-white disabled:cursor-not-allowed disabled:opacity-60"
             >
               <Plus size={17} />
-              Create habit
+              {loading ? "Creating..." : "Create habit"}
             </button>
           </div>
         </form>

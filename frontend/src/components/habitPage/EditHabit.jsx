@@ -161,12 +161,12 @@ const EditHabit = ({ onClose, onHabitUpdated, habit }) => {
           formData.frequency === "weekly"
             ? formData.daysOfWeek
             : [],
-        startDate: formData.startDate || null,
+        startDate: formData.startDate,
         endDate: formData.endDate || null,
       });
 
-      // Update parent component
-      onHabitUpdated?.(updatedHabit);
+      // Update parent component with the saved habit
+      onHabitUpdated?.(updatedHabit.data);
 
       // Close modal after successful update
       onClose?.();

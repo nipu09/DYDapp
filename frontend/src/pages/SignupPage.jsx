@@ -51,11 +51,11 @@ const SignupPage = () => {
         username: username.trim(),
         email: email.trim(),
         password,
+        // Used to decide what "today" means for this user
+        timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
       };
 
       await registerUser(userData);
-
-      
 
       navigate("/login", {
         state: {

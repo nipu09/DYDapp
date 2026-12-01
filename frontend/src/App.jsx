@@ -9,6 +9,8 @@ import ProtectedRoute from "./auth/ProtectedRoute";
 import MyHabitPage from "./pages/MyHabitPage";
 import MyProfile from "./pages/MyProfile";
 import Analysis from "./pages/AiAnalysisPage";
+import Analytics from "./pages/Analytics";
+import NotFound from "./pages/NotFoundPage";
 
 export default function App() {
   return (
@@ -36,8 +38,11 @@ export default function App() {
           <Route path="/dashboard" element={<Dashboard />} />
           <Route path="/habits" element={<MyHabitPage />} />
           <Route path="/profile" element={<MyProfile />} />
+          <Route path="/analytics" element={<Analytics />} />
           <Route path="/analysis" element={<Analysis />} />
         </Route>
+
+        <Route path="*" element={<NotFound />} />
       </Routes>
     </>
   );

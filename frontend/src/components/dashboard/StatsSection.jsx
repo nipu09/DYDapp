@@ -1,78 +1,64 @@
-import React, { useEffect, useState } from "react";
 import { Target, TrendingUp, Flame, CheckCircle2 } from "lucide-react";
 
 import StatsCard from "./StatCard";
-import { getDashboard } from "../../api/dashboard"; 
 
-const StatsSection = () => {
-  const [stats, setStats] = useState(null);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    const fetchStats = async () => {
-      try {
-        setLoading(true);
-
-        const response = await getDashboard();
-
-        // Supports either an Axios response or a response body
-        const data = response.data?.data ?? response.data;
-
-        setStats(data);
-      } catch (error) {
-        console.error("Unable to fetch stats:", error);
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    fetchStats();
-  }, []);
-
-  if (loading) {
-    return <p className="text-gray-500">Loading statistics...</p>;
+const StatsSection = ({ stats, loading, error, onRetry }) => {
+  if (loading && !stats) {
+    return (
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        {[0, 1, 2, 3].map((i) => (
+          <div key={i} className="h-36 animate-pulse rounded-3xl bg-panel" />
+        ))}
+      </div>
+    );
   }
 
-  const todayStats = stats?.todayStats;
-
-  if (!todayStats) {
-    return <p className="text-red-500">Unable to load statistics.</p>;
+  if (error || !stats?.todayStats) {
+    return (
+      <div role="alert" className="rounded-3xl bg-panel p-5 text-sm text-white/60">
+        {error || "Unable to load statistics."}{" "}
+        {onRetry && (
+          <button
+            type="button"
+            onClick={onRetry}
+            className="font-bold text-lime underline underline-offset-2"
+          >
+            Try again
+          </button>
+        )}
+      </div>
+    );
   }
 
-  const {
-    totalHabits = 0,
-    completedToday = 0,
-    pendingToday = 0,
-    completionRate = 0,
-  } = todayStats;
+  const { totalHabits, completedToday, pendingToday } = stats.todayStats;
+  const monthly = stats.monthlyStats;
 
-  const statistic = [
+  const cards = [
     {
-      title: "Total Habits",
+      title: "Scheduled today",
       value: totalHabits,
-      subtitle: "Habits you're building",
+      subtitle: "Habits on today's list",
       icon: Target,
       color: "lime",
     },
     {
-      title: "Completion Rate",
-      value: `${completionRate}%`,
-      subtitle: "Your overall consistency",
+      title: "This month",
+      value: `${Math.round(monthly?.completionRate ?? 0)}%`,
+      subtitle: `${monthly?.completed ?? 0} of ${monthly?.total ?? 0} check-ins done`,
       icon: TrendingUp,
       color: "grape",
-      trend: "+12%",
     },
     {
-      title: "Pending Today",
+      title: "Still to do",
       value: pendingToday,
-      subtitle: "Keep the chain alive!",
+      subtitle: pendingToday === 0 ? "All done for today" : "Keep the chain alive",
       icon: Flame,
       color: "dark",
     },
     {
-      title: "Completed Today",
+      title: "Done today",
       value: `${completedToday}/${totalHabits}`,
-      subtitle: "Keep up the great work!",
+      subtitle: `Best streak: ${stats.streakStats?.bestStreak ?? 0} days`,
       icon: CheckCircle2,
       color: "lime",
     },
@@ -81,7 +67,7 @@ const StatsSection = () => {
   return (
     <section className="w-full">
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {statistic.map((item) => (
+        {cards.map((item) => (
           <StatsCard key={item.title} {...item} />
         ))}
       </div>

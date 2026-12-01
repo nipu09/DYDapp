@@ -6,7 +6,7 @@ import {
   LayoutDashboard,
   CalendarCheck,
   BrainCircuit,
-  Settings,
+  TrendingUp,
   LogOut,
   ChevronRight,
   Menu,
@@ -60,6 +60,7 @@ const Sidebar = () => {
 
     } catch (error) {
       console.error("Logout failed:", error);
+      navigate("/login", { replace: true });
     }
   };
 
@@ -76,18 +77,14 @@ const Sidebar = () => {
       path: "/habits",
     },
     {
+      name: "Analytics",
+      icon: TrendingUp,
+      path: "/analytics",
+    },
+    {
       name: "AI Analysis",
       icon: BrainCircuit,
       path: "/analysis",
-    },
-  ];
-
-  // BOTTOM MENU ITEMS
-  const bottomItems = [
-    {
-      name: "Settings",
-      icon: Settings,
-      path: "/settings",
     },
   ];
 
@@ -231,13 +228,6 @@ const Sidebar = () => {
             </Link>
 
           </div>
-
-          {/* SETTINGS */}
-          <nav className="space-y-2">
-            {bottomItems.map((item) => (
-              <NavItem key={item.name} item={item} />
-            ))}
-          </nav>
 
           {/* LOGOUT BUTTON */}
           <button

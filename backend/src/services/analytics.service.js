@@ -78,6 +78,52 @@ export const calculateHeatmap = ({
   };
 };
 
+// 1b. Year Heatmap (all habits combined, one entry per day with scheduled habits)
+export const calculateYearHeatmap = ({ habits, logs, year, endDate }) => {
+  const logMap = createLogMap(logs);
+
+  const days = [];
+
+  for (let month = 1; month <= 12; month++) {
+    const lastDay = getDaysInMonth(year, month);
+
+    for (let day = 1; day <= lastDay; day++) {
+      const date = `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+
+      if (date > endDate) {
+        return { year, days };
+      }
+
+      let total = 0;
+      let completed = 0;
+
+      for (const habit of habits) {
+        if (!isScheduled(habit, date)) {
+          continue;
+        }
+
+        total++;
+
+        if (logMap.get(`${habit._id}_${date}`) === "done") {
+          completed++;
+        }
+      }
+
+      // Days with nothing scheduled are left out; the client treats them as empty
+      if (total > 0) {
+        days.push({
+          date,
+          completed,
+          total,
+          percentage: getAverage(completed, total),
+        });
+      }
+    }
+  }
+
+  return { year, days };
+};
+
 // 2. Habit-wise Analytics
 export const calculateHabitAnalytics = async ({
   habits,

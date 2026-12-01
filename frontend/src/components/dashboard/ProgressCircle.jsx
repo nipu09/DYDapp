@@ -1,15 +1,28 @@
 import React from "react";
 import { Target, Sparkles, TrendingUp } from "lucide-react";
 
+// progress is the completion percentage (0-100) of the last 7 days
 const ProgressCircle = ({
-  progress = 87,
+  progress = 0,
   size = 220,
   strokeWidth = 16,
+  loading = false,
 }) => {
+  const value = Math.min(100, Math.max(0, Math.round(progress)));
+
+  const message =
+    value >= 80
+      ? "You're doing amazing!"
+      : value >= 50
+        ? "Solid week, keep going!"
+        : value > 0
+          ? "Every check-in counts."
+          : "A fresh start is waiting.";
+
   const radius = (size - strokeWidth) / 2;
   const circumference = 2 * Math.PI * radius;
   const offset =
-    circumference - (progress / 100) * circumference;
+    circumference - (value / 100) * circumference;
 
   return (
     <div className="flex w-full flex-col items-center rounded-4xl border border-white/10 bg-panel p-7">
@@ -30,7 +43,7 @@ const ProgressCircle = ({
         </div>
 
         <span className="rounded-full bg-grape/10 px-3 py-1 text-xs font-bold text-grape">
-          Weekly
+          Last 7 days
         </span>
       </div>
 
@@ -62,9 +75,9 @@ const ProgressCircle = ({
 
         <div className="absolute flex flex-col items-center">
           <span className="font-display text-5xl font-extrabold text-lime">
-            {progress}%
+            {loading ? "..." : `${value}%`}
           </span>
-          <span className="mt-1 text-xs font-medium uppercase tracking-widest text-white/40">
+          <span className="mt-1 text-xs font-medium text-white/40">
             Completed
           </span>
         </div>
@@ -79,7 +92,7 @@ const ProgressCircle = ({
 
           <div>
             <p className="text-sm font-bold text-white">
-              You're doing amazing!
+              {message}
             </p>
             <p className="mt-1 text-xs text-white/40">
               Keep showing up. Small steps create big changes.

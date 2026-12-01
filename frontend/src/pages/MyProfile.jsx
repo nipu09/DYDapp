@@ -1,437 +1,446 @@
-import React, { useState, useRef } from "react";
-import Sidebar from "../components/ui/Sidebar";
-
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import toast from "react-hot-toast";
 import {
   UserRound,
   Mail,
   Phone,
   Camera,
-  MapPin,
-  CalendarDays,
+  Globe,
   Lock,
   Save,
   Pencil,
-  ArrowLeft,
   AtSign,
+  RefreshCw,
 } from "lucide-react";
 
+import Sidebar from "../components/ui/Sidebar";
+import useAsync from "../hooks/useAsync";
+import {
+  getCurrentUser,
+  updateProfile,
+  updateAvatar,
+  changePassword,
+} from "../api/auth";
+
+const inputClass =
+  "h-12 w-full rounded-xl border border-white/10 bg-ink px-4 text-sm text-white outline-none transition placeholder:text-white/25 focus:border-lime/50 disabled:cursor-not-allowed disabled:text-white/50";
+
+const labelClass = "mb-2 flex items-center gap-2 text-xs font-bold text-white/50";
+
+function Field({ icon: Icon, label, children, hint }) {
+  return (
+    <label className="block">
+      <span className={labelClass}>
+        <Icon size={14} />
+        {label}
+      </span>
+      {children}
+      {hint && <span className="mt-1.5 block text-xs text-white/30">{hint}</span>}
+    </label>
+  );
+}
+
 const MyProfile = () => {
+  const navigate = useNavigate();
   const fileInputRef = useRef(null);
 
-  const [profile, setProfile] = useState({
-    fullName: "Your Name",
-    username: "yourname",
-    email: "you@example.com",
-    phone: "",
-    location: "",
-    bio: "Building better habits, one day at a time.",
-    birthday: "",
-  });
+  const profileQuery = useAsync(async () => (await getCurrentUser()).data, []);
+  const profile = profileQuery.data;
 
-  const [avatar, setAvatar] = useState(null);
-
-  const [passwords, setPasswords] = useState({
-    current: "",
-    new: "",
-    confirm: "",
-  });
-
+  const [form, setForm] = useState({ fullName: "", phoneNumber: "", timezone: "" });
   const [isEditing, setIsEditing] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [avatarUrl, setAvatarUrl] = useState("");
 
-  const handleChange = (e) => {
-    setProfile({
-      ...profile,
-      [e.target.name]: e.target.value,
+  const [passwords, setPasswords] = useState({ current: "", next: "", confirm: "" });
+  const [changing, setChanging] = useState(false);
+
+  // Copy the saved profile into the form whenever it loads or changes
+  useEffect(() => {
+    if (!profile) return;
+
+    setForm({
+      fullName: profile.fullName ?? "",
+      phoneNumber: profile.phoneNumber ?? "",
+      timezone: profile.timezone ?? "",
     });
-  };
+    setAvatarUrl(profile.avatar ?? "");
+  }, [profile]);
 
-  const handlePasswordChange = (e) => {
-    setPasswords({
-      ...passwords,
-      [e.target.name]: e.target.value,
-    });
-  };
+  // All timezones the browser knows, plus the saved one in case it isn't listed
+  const timezones = useMemo(() => {
+    let list = [];
 
-  const handleAvatarChange = (e) => {
-    const file = e.target.files?.[0];
-
-    if (file) {
-      setAvatar(URL.createObjectURL(file));
-    }
-  };
-
-  const handleSave = () => {
-    if (passwords.new && passwords.new !== passwords.confirm) {
-      alert("New passwords do not match.");
-      return;
+    try {
+      list = Intl.supportedValuesOf("timeZone");
+    } catch {
+      list = [];
     }
 
-    if (passwords.new && !passwords.current) {
-      alert("Enter your current password first.");
-      return;
-    }
+    return form.timezone && !list.includes(form.timezone)
+      ? [form.timezone, ...list]
+      : list;
+  }, [form.timezone]);
 
-    setIsEditing(false);
-    alert("Profile updated successfully!");
-
-    // Connect your backend here to permanently save profile data.
-  };
+  const handleChange = (e) =>
+    setForm((prev) => ({ ...prev, [e.target.name]: e.target.value }));
 
   const handleCancel = () => {
+    setForm({
+      fullName: profile?.fullName ?? "",
+      phoneNumber: profile?.phoneNumber ?? "",
+      timezone: profile?.timezone ?? "",
+    });
     setIsEditing(false);
   };
+
+  const handleSave = async (e) => {
+    e.preventDefault();
+
+    if (!form.fullName.trim()) {
+      toast.error("Please enter your name");
+      return;
+    }
+
+    try {
+      setSaving(true);
+
+      await updateProfile({
+        fullName: form.fullName.trim(),
+        phoneNumber: form.phoneNumber.trim(),
+        timezone: form.timezone,
+      });
+
+      toast.success("Profile updated");
+      setIsEditing(false);
+      profileQuery.retry();
+    } catch (err) {
+      toast.error(err.response?.data?.message || "Could not update your profile");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleAvatarChange = async (e) => {
+    const file = e.target.files?.[0];
+
+    // Allow picking the same file again later
+    e.target.value = "";
+
+    if (!file) return;
+
+    if (file.size > 2 * 1024 * 1024) {
+      toast.error("Please choose an image of 2 MB or smaller");
+      return;
+    }
+
+    try {
+      setUploading(true);
+
+      const response = await updateAvatar(file);
+
+      setAvatarUrl(response.data?.avatar ?? "");
+      toast.success("Photo updated");
+    } catch (err) {
+      toast.error(err.response?.data?.message || "Could not upload your photo");
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const handlePasswordSubmit = async (e) => {
+    e.preventDefault();
+
+    if (passwords.next.length < 8) {
+      toast.error("New password must be at least 8 characters");
+      return;
+    }
+
+    if (passwords.next !== passwords.confirm) {
+      toast.error("New passwords do not match");
+      return;
+    }
+
+    try {
+      setChanging(true);
+
+      await changePassword({
+        oldPassword: passwords.current,
+        newPassword: passwords.next,
+      });
+
+      // The server signs you out everywhere after a password change
+      toast.success("Password changed. Please log in again.");
+      navigate("/login", { replace: true });
+    } catch (err) {
+      toast.error(err.response?.data?.message || "Could not change your password");
+    } finally {
+      setChanging(false);
+    }
+  };
+
+  const initial = (profile?.username || "U").charAt(0).toUpperCase();
 
   return (
     <div className="min-h-screen bg-ink">
       <Sidebar />
 
       <main className="min-h-screen min-w-0 px-4 pb-8 pt-24 sm:px-6 lg:ml-[260px] lg:p-8">
-
         <div className="mx-auto max-w-5xl space-y-8">
-
           {/* HEADER */}
-          <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+          <div>
+            <h1 className="font-display text-3xl font-extrabold text-white sm:text-4xl">
+              My Profile<span className="text-lime">.</span>
+            </h1>
 
-            <div>
-              <p className="mb-2 text-xs font-bold uppercase tracking-[0.2em] text-lime">
-                Your personal space
-              </p>
-
-              <h1 className="font-display text-3xl font-extrabold text-white sm:text-4xl">
-                My Profile<span className="text-lime">.</span>
-              </h1>
-
-              <p className="mt-2 text-sm text-white/40">
-                Manage your personal information and account details.
-              </p>
-            </div>
-
-            {!isEditing ? (
-              <button
-                onClick={() => setIsEditing(true)}
-                className="flex items-center justify-center gap-2 rounded-xl bg-lime px-5 py-3 text-sm font-extrabold text-ink shadow-[3px_3px_0px_#C575F8] transition hover:-translate-y-1"
-              >
-                <Pencil size={17} />
-                Edit Profile
-              </button>
-            ) : (
-              <div className="flex gap-3">
-                <button
-                  onClick={handleCancel}
-                  className="rounded-xl border border-white/10 px-5 py-3 text-sm font-bold text-white/60 hover:bg-white/5"
-                >
-                  Cancel
-                </button>
-
-                <button
-                  onClick={handleSave}
-                  className="flex items-center gap-2 rounded-xl bg-lime px-5 py-3 text-sm font-extrabold text-ink shadow-[3px_3px_0px_#C575F8]"
-                >
-                  <Save size={17} />
-                  Save Changes
-                </button>
-              </div>
-            )}
-
+            <p className="mt-2 text-sm text-white/40">
+              Manage your personal information and account details.
+            </p>
           </div>
 
-          {/* PROFILE HERO */}
-          <section className="relative overflow-hidden rounded-3xl border border-white/5 bg-panel p-6 sm:p-8">
+          {profileQuery.error && !profile && (
+            <div role="alert" className="rounded-3xl bg-panel p-6 text-sm text-white/60">
+              {profileQuery.error}{" "}
+              <button
+                type="button"
+                onClick={profileQuery.retry}
+                className="font-bold text-lime underline underline-offset-2"
+              >
+                Try again
+              </button>
+            </div>
+          )}
 
-            <div className="absolute -right-20 -top-24 h-72 w-72 rounded-full bg-grape/10 blur-3xl" />
+          {profileQuery.loading && !profile && (
+            <div className="h-72 animate-pulse rounded-3xl bg-panel" />
+          )}
 
-            <div className="relative flex flex-col items-center gap-6 sm:flex-row">
+          {profile && (
+            <>
+              {/* PROFILE CARD */}
+              <form
+                onSubmit={handleSave}
+                className="rounded-3xl border border-white/5 bg-panel p-6 sm:p-8"
+              >
+                <div className="flex flex-col gap-6 sm:flex-row sm:items-center sm:justify-between">
+                  {/* AVATAR */}
+                  <div className="flex items-center gap-5">
+                    <div className="relative">
+                      <div className="flex h-24 w-24 items-center justify-center overflow-hidden rounded-full bg-grape font-display text-4xl font-extrabold text-ink">
+                        {avatarUrl ? (
+                          <img
+                            src={avatarUrl}
+                            alt={profile.username}
+                            className="h-full w-full object-cover"
+                          />
+                        ) : (
+                          initial
+                        )}
+                      </div>
 
-              {/* PROFILE IMAGE */}
-              <div className="relative">
-                <div className="flex h-28 w-28 items-center justify-center overflow-hidden rounded-3xl border-2 border-grape/40 bg-grape font-display text-4xl font-extrabold text-ink">
-                  {avatar ? (
-                    <img
-                      src={avatar}
-                      alt="Profile"
-                      className="h-full w-full object-cover"
-                    />
+                      <button
+                        type="button"
+                        onClick={() => fileInputRef.current?.click()}
+                        disabled={uploading}
+                        aria-label="Change profile photo"
+                        className="absolute -bottom-1 -right-1 flex h-9 w-9 items-center justify-center rounded-full bg-lime text-ink shadow-lg transition hover:scale-105 disabled:opacity-60"
+                      >
+                        {uploading ? (
+                          <RefreshCw size={16} className="animate-spin" />
+                        ) : (
+                          <Camera size={16} />
+                        )}
+                      </button>
+
+                      <input
+                        ref={fileInputRef}
+                        type="file"
+                        accept="image/png,image/jpeg,image/webp,image/gif"
+                        onChange={handleAvatarChange}
+                        className="hidden"
+                      />
+                    </div>
+
+                    <div>
+                      <h2 className="font-display text-xl font-bold text-white">
+                        {profile.fullName}
+                      </h2>
+                      <p className="text-sm text-white/40">@{profile.username}</p>
+                    </div>
+                  </div>
+
+                  {/* ACTIONS */}
+                  {!isEditing ? (
+                    <button
+                      type="button"
+                      onClick={() => setIsEditing(true)}
+                      className="flex items-center justify-center gap-2 rounded-xl bg-lime px-5 py-3 text-sm font-extrabold text-ink shadow-[3px_3px_0px_#C575F8] transition hover:-translate-y-1"
+                    >
+                      <Pencil size={17} />
+                      Edit Profile
+                    </button>
                   ) : (
-                    profile.fullName.charAt(0).toUpperCase() || "U"
+                    <div className="flex gap-3">
+                      <button
+                        type="button"
+                        onClick={handleCancel}
+                        disabled={saving}
+                        className="rounded-xl border border-white/10 px-5 py-3 text-sm font-bold text-white/60 hover:bg-white/5"
+                      >
+                        Cancel
+                      </button>
+
+                      <button
+                        type="submit"
+                        disabled={saving}
+                        className="flex items-center gap-2 rounded-xl bg-lime px-5 py-3 text-sm font-extrabold text-ink shadow-[3px_3px_0px_#C575F8] disabled:opacity-60"
+                      >
+                        {saving ? (
+                          <RefreshCw size={17} className="animate-spin" />
+                        ) : (
+                          <Save size={17} />
+                        )}
+                        {saving ? "Saving..." : "Save"}
+                      </button>
+                    </div>
                   )}
                 </div>
 
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept="image/*"
-                  onChange={handleAvatarChange}
-                  className="hidden"
-                />
+                {/* FIELDS */}
+                <div className="mt-8 grid gap-5 sm:grid-cols-2">
+                  <Field icon={UserRound} label="Full name">
+                    <input
+                      name="fullName"
+                      value={form.fullName}
+                      onChange={handleChange}
+                      disabled={!isEditing}
+                      className={inputClass}
+                    />
+                  </Field>
+
+                  <Field icon={AtSign} label="Username" hint="Usernames can't be changed.">
+                    <input value={profile.username} disabled className={inputClass} />
+                  </Field>
+
+                  <Field icon={Mail} label="Email" hint="Emails can't be changed.">
+                    <input value={profile.email} disabled className={inputClass} />
+                  </Field>
+
+                  <Field icon={Phone} label="Phone number">
+                    <input
+                      name="phoneNumber"
+                      value={form.phoneNumber}
+                      onChange={handleChange}
+                      disabled={!isEditing}
+                      placeholder="Optional"
+                      inputMode="tel"
+                      className={inputClass}
+                    />
+                  </Field>
+
+                  <div className="sm:col-span-2">
+                    <Field
+                      icon={Globe}
+                      label="Timezone"
+                      hint="Decides when your day starts and ends for streaks."
+                    >
+                      <select
+                        name="timezone"
+                        value={form.timezone}
+                        onChange={handleChange}
+                        disabled={!isEditing}
+                        className={inputClass}
+                      >
+                        {timezones.map((zone) => (
+                          <option key={zone} value={zone}>
+                            {zone}
+                          </option>
+                        ))}
+                      </select>
+                    </Field>
+                  </div>
+                </div>
+              </form>
+
+              {/* PASSWORD CARD */}
+              <form
+                onSubmit={handlePasswordSubmit}
+                className="rounded-3xl border border-white/5 bg-panel p-6 sm:p-8"
+              >
+                <div className="mb-6 flex items-center gap-3">
+                  <div className="rounded-xl bg-grape/10 p-2.5 text-grape">
+                    <Lock size={20} />
+                  </div>
+
+                  <div>
+                    <h2 className="font-display text-lg font-bold text-white">
+                      Change password
+                    </h2>
+                    <p className="text-xs text-white/40">
+                      You'll be signed out on every device afterwards.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="grid gap-5 sm:grid-cols-3">
+                  <Field icon={Lock} label="Current password">
+                    <input
+                      type="password"
+                      autoComplete="current-password"
+                      value={passwords.current}
+                      onChange={(e) =>
+                        setPasswords((p) => ({ ...p, current: e.target.value }))
+                      }
+                      required
+                      className={inputClass}
+                    />
+                  </Field>
+
+                  <Field icon={Lock} label="New password" hint="At least 8 characters.">
+                    <input
+                      type="password"
+                      autoComplete="new-password"
+                      value={passwords.next}
+                      onChange={(e) =>
+                        setPasswords((p) => ({ ...p, next: e.target.value }))
+                      }
+                      required
+                      minLength={8}
+                      className={inputClass}
+                    />
+                  </Field>
+
+                  <Field icon={Lock} label="Confirm new password">
+                    <input
+                      type="password"
+                      autoComplete="new-password"
+                      value={passwords.confirm}
+                      onChange={(e) =>
+                        setPasswords((p) => ({ ...p, confirm: e.target.value }))
+                      }
+                      required
+                      className={inputClass}
+                    />
+                  </Field>
+                </div>
 
                 <button
-                  onClick={() => fileInputRef.current?.click()}
-                  className="absolute -bottom-2 -right-2 rounded-xl border-4 border-panel bg-lime p-2 text-ink transition hover:scale-110"
-                  aria-label="Change profile picture"
+                  type="submit"
+                  disabled={changing}
+                  className="mt-6 flex items-center gap-2 rounded-xl bg-grape px-5 py-3 text-sm font-extrabold text-ink transition hover:brightness-110 disabled:opacity-60"
                 >
-                  <Camera size={17} />
+                  {changing && <RefreshCw size={16} className="animate-spin" />}
+                  {changing ? "Updating..." : "Update password"}
                 </button>
-              </div>
-
-              {/* PROFILE DETAILS */}
-              <div className="text-center sm:text-left">
-                <h2 className="font-display text-2xl font-extrabold text-white">
-                  {profile.fullName || "Your Name"}
-                </h2>
-
-                <p className="mt-1 text-sm text-white/40">
-                  @{profile.username || "username"}
-                </p>
-
-                <div className="mt-4 flex flex-wrap justify-center gap-2 sm:justify-start">
-                  <span className="rounded-full bg-lime/10 px-3 py-1 text-xs font-bold text-lime">
-                    ✦ Habit Builder
-                  </span>
-
-                  <span className="rounded-full bg-grape/10 px-3 py-1 text-xs font-bold text-grape">
-                    Aadat Member
-                  </span>
-                </div>
-              </div>
-
-              <div className="sm:ml-auto">
-                <p className="text-xs text-white/30">
-                  Small steps. Big changes.
-                </p>
-              </div>
-
-            </div>
-          </section>
-
-          {/* PERSONAL INFORMATION */}
-          <section className="rounded-3xl border border-white/5 bg-panel p-6 sm:p-8">
-
-            <div className="mb-7">
-              <h2 className="font-display text-xl font-extrabold text-white">
-                Personal Information
-              </h2>
-
-              <p className="mt-1 text-sm text-white/40">
-                Your basic personal details.
-              </p>
-            </div>
-
-            <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
-
-              <ProfileField
-                label="Full Name"
-                name="fullName"
-                value={profile.fullName}
-                onChange={handleChange}
-                icon={UserRound}
-                editing={isEditing}
-              />
-
-              <ProfileField
-                label="Username"
-                name="username"
-                value={profile.username}
-                onChange={handleChange}
-                icon={AtSign}
-                editing={isEditing}
-              />
-
-              <ProfileField
-                label="Email Address"
-                name="email"
-                value={profile.email}
-                onChange={handleChange}
-                icon={Mail}
-                editing={isEditing}
-                type="email"
-              />
-
-              <ProfileField
-                label="Phone Number"
-                name="phone"
-                value={profile.phone}
-                onChange={handleChange}
-                icon={Phone}
-                editing={isEditing}
-                placeholder="Add your phone number"
-              />
-
-              <ProfileField
-                label="Location"
-                name="location"
-                value={profile.location}
-                onChange={handleChange}
-                icon={MapPin}
-                editing={isEditing}
-                placeholder="Your city"
-              />
-
-              <ProfileField
-                label="Date of Birth"
-                name="birthday"
-                value={profile.birthday}
-                onChange={handleChange}
-                icon={CalendarDays}
-                editing={isEditing}
-                type="date"
-              />
-
-            </div>
-
-            {/* BIO */}
-            <div className="mt-6">
-              <label className="mb-2 block text-sm font-semibold text-white/70">
-                About Me
-              </label>
-
-              <textarea
-                name="bio"
-                value={profile.bio}
-                onChange={handleChange}
-                disabled={!isEditing}
-                rows={4}
-                placeholder="Tell us something about yourself..."
-                className="w-full resize-none rounded-2xl border border-white/10 bg-ink p-4 text-sm text-white outline-none transition placeholder:text-white/20 focus:border-lime disabled:opacity-60"
-              />
-            </div>
-
-          </section>
-
-          {/* CHANGE PASSWORD */}
-          <section className="rounded-3xl border border-white/5 bg-panel p-6 sm:p-8">
-
-            <div className="mb-7 flex items-center gap-3">
-              <div className="rounded-xl bg-grape/10 p-3 text-grape">
-                <Lock size={21} />
-              </div>
-
-              <div>
-                <h2 className="font-display text-xl font-extrabold text-white">
-                  Change Password
-                </h2>
-
-                <p className="mt-1 text-sm text-white/40">
-                  Keep your account safe and secure.
-                </p>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
-
-              <PasswordField
-                label="Current Password"
-                name="current"
-                value={passwords.current}
-                onChange={handlePasswordChange}
-                disabled={!isEditing}
-              />
-
-              <div className="hidden sm:block" />
-
-              <PasswordField
-                label="New Password"
-                name="new"
-                value={passwords.new}
-                onChange={handlePasswordChange}
-                disabled={!isEditing}
-              />
-
-              <PasswordField
-                label="Confirm New Password"
-                name="confirm"
-                value={passwords.confirm}
-                onChange={handlePasswordChange}
-                disabled={!isEditing}
-              />
-
-            </div>
-
-            {!isEditing && (
-              <p className="mt-4 text-xs text-white/30">
-                Click Edit Profile to change your password.
-              </p>
-            )}
-
-          </section>
-
-          {/* FOOTER */}
-          <div className="flex flex-col items-center justify-between gap-3 border-t border-white/5 pt-6 sm:flex-row">
-            <p className="text-xs text-white/30">
-              Your journey, your progress, your Aadat.
-            </p>
-
-            <p className="text-xs font-bold text-grape">
-              MADE WITH ♥ FOR SMALL WINS.
-            </p>
-          </div>
-
+              </form>
+            </>
+          )}
         </div>
       </main>
     </div>
   );
 };
-
-
-/* REUSABLE PROFILE FIELD */
-const ProfileField = ({
-  label,
-  name,
-  value,
-  onChange,
-  icon: Icon,
-  editing,
-  type = "text",
-  placeholder,
-}) => (
-  <div>
-    <label className="mb-2 block text-sm font-semibold text-white/70">
-      {label}
-    </label>
-
-    <div className="relative">
-      <Icon
-        size={17}
-        className="absolute left-4 top-1/2 -translate-y-1/2 text-grape"
-      />
-
-      <input
-        type={type}
-        name={name}
-        value={value}
-        onChange={onChange}
-        disabled={!editing}
-        placeholder={placeholder}
-        className="w-full rounded-xl border border-white/10 bg-ink py-3 pl-11 pr-4 text-sm text-white outline-none transition placeholder:text-white/20 focus:border-lime disabled:cursor-not-allowed disabled:opacity-60"
-      />
-    </div>
-  </div>
-);
-
-
-/* REUSABLE PASSWORD FIELD */
-const PasswordField = ({
-  label,
-  name,
-  value,
-  onChange,
-  disabled,
-}) => (
-  <div>
-    <label className="mb-2 block text-sm font-semibold text-white/70">
-      {label}
-    </label>
-
-    <input
-      type="password"
-      name={name}
-      value={value}
-      onChange={onChange}
-      disabled={disabled}
-      placeholder="••••••••"
-      autoComplete="new-password"
-      className="w-full rounded-xl border border-white/10 bg-ink px-4 py-3 text-sm text-white outline-none transition focus:border-lime disabled:cursor-not-allowed disabled:opacity-60"
-    />
-  </div>
-);
 
 export default MyProfile;

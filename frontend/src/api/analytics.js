@@ -27,3 +27,12 @@ export const getHabitPerformance = async () => {
   const response = await API.get("/analytics/performance");
   return response.data;
 };
+
+// Overall heatmap for a whole year (all habits combined)
+// GET /analytics/year-heatmap?year=YYYY
+export const getYearHeatmap = async (year) => {
+  const response = await API.get("/analytics/year-heatmap", {
+    params: { year },
+  });
+  return response.data;
+};

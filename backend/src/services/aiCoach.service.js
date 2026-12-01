@@ -1,5 +1,6 @@
 import { Habit } from "../models/habit.model.js";
 import { HabitLog } from "../models/habitLog.model.js";
+import { AIInsight } from "../models/aiInsight.model.js";
 
 import { isScheduled } from "../utils/habitSchedule.js";
 
@@ -101,10 +102,25 @@ const calculateWeeklyHabitStats = ({
 };
 
 
+// A refresh inside this window returns the saved report instead of calling the AI again
+const REFRESH_COOLDOWN_MS = 10 * 60 * 1000;
+
+// Convert a saved AIInsight document into the API response shape
+const formatInsight = (insight, cached) => ({
+  report: insight.insights.summary,
+  strengths: insight.insights.strengths,
+  improvements: insight.insights.weaknesses,
+  suggestions: insight.insights.suggestions,
+  generatedAt: insight.generatedAt,
+  cached,
+});
+
 // GENERATE WEEKLY AI COACH REPORT
+// One report is saved per user per day. Pass refresh = true to regenerate it.
 export const generateWeeklyCoachReport = async ({
   userId,
   today,
+  refresh = false,
 }) => {
   // 1. Get active habits
   const habits = await Habit.find({
@@ -123,16 +139,32 @@ export const generateWeeklyCoachReport = async ({
 
       improvements: [],
 
-      suggestions: [
-        "Choose one simple habit to get started.",
-      ],
+      suggestions: ["Choose one simple habit to get started."],
+
+      generatedAt: new Date(),
+      cached: false,
     };
   }
 
-  // 3. Generate last 7 dates
+  // 3. Return today's saved report when possible
+  const saved = await AIInsight.findOne({
+    userId,
+    type: "weekly",
+    "period.endDate": today,
+  });
+
+  if (saved) {
+    const age = Date.now() - new Date(saved.generatedAt).getTime();
+
+    if (!refresh || age < REFRESH_COOLDOWN_MS) {
+      return formatInsight(saved, true);
+    }
+  }
+
+  // 4. Generate last 7 dates
   const dates = getLastSevenDates(today);
 
-  // 4. Fetch all historical logs needed for streak calculation
+  // 5. Fetch all historical logs needed for streak calculation
   const logs = await HabitLog.find({
     userId,
     habitId: {
@@ -143,7 +175,7 @@ export const generateWeeklyCoachReport = async ({
     },
   }).sort({ date: 1 });
 
-  // 5. Calculate weekly statistics
+  // 6. Calculate weekly statistics
   const habitStats = calculateWeeklyHabitStats({
     habits,
     logs,
@@ -151,16 +183,60 @@ export const generateWeeklyCoachReport = async ({
     today,
   });
 
-  // 6. Prepare AI input
-  const aiInput = {
+  // 7. Generate AI report
+  const report = await generateHabitReport({
     period: {
       startDate: dates[0],
       endDate: today,
     },
 
     habits: habitStats,
-  };
+  });
 
-  // 7. Generate AI report
-  return generateHabitReport(aiInput);
+  // 8. Save the report for the rest of the day
+  const scheduledTotal = habitStats.reduce(
+    (sum, habit) => sum + habit.scheduledLast7Days,
+    0,
+  );
+
+  const completedTotal = habitStats.reduce(
+    (sum, habit) => sum + habit.completedLast7Days,
+    0,
+  );
+
+  const bestHabit = [...habitStats].sort(
+    (a, b) => b.completionRate - a.completionRate,
+  )[0];
+
+  const insight = await AIInsight.findOneAndUpdate(
+    {
+      userId,
+      type: "weekly",
+      "period.endDate": today,
+    },
+    {
+      $set: {
+        userId,
+        type: "weekly",
+        period: { startDate: dates[0], endDate: today },
+        insights: {
+          summary: report.report,
+          strengths: report.strengths,
+          weaknesses: report.improvements,
+          suggestions: report.suggestions,
+        },
+        statistics: {
+          completionRate: scheduledTotal
+            ? Math.round((completedTotal / scheduledTotal) * 100)
+            : 0,
+          totalCompletions: completedTotal,
+          bestHabit: bestHabit?.habitName ?? "",
+        },
+        generatedAt: new Date(),
+      },
+    },
+    { new: true, upsert: true, setDefaultsOnInsert: true },
+  );
+
+  return formatInsight(insight, false);
 };

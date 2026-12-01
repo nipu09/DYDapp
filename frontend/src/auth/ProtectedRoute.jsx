@@ -10,7 +10,7 @@ const ProtectedRoute = () => {
       try {
         await getCurrentUser();
         setIsAuthenticated(true);
-      } catch (error) {
+      } catch {
         setIsAuthenticated(false);
       }
     };
@@ -21,8 +21,8 @@ const ProtectedRoute = () => {
   // Authentication check in progress
   if (isAuthenticated === null) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#f7f7f2]">
-        <p className="text-sm font-medium text-gray-500">
+      <div className="flex min-h-screen items-center justify-center bg-ink">
+        <p className="text-sm font-medium text-white/50">
           Verifying authentication...
         </p>
       </div>

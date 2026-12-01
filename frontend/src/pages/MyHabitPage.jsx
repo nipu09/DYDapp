@@ -1,14 +1,13 @@
-import React from "react";
 import Sidebar from "../components/ui/Sidebar";
 import HabitList from "../components/habitPage/HabitList";
 
 const MyHabitPage = () => {
   return (
-    <div className="relative min-h-screen overflow-x-hidden bg-ink">
+    <div className="min-h-screen bg-ink">
       <Sidebar />
 
-      <main className="relative z-10 min-h-screen w-full px-3 py-6 sm:px-5 sm:py-8 md:px-8 lg:px-10 lg:py-10">
-        <div className="mx-auto w-full max-w-7xl">
+      <main className="min-h-screen min-w-0 px-4 pb-8 pt-24 sm:px-6 lg:ml-[260px] lg:p-8">
+        <div className="mx-auto w-full max-w-5xl">
           <HabitList />
         </div>
       </main>

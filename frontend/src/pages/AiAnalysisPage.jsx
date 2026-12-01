@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useState } from "react";
 import Sidebar from "../components/ui/Sidebar";
 
 import {
@@ -18,68 +18,38 @@ import {
 
 import { getAiAnalysis } from "../api/ai";
 
-// Local storage key
-const CACHE_KEY = "weekly_ai_analysis";
-
-// Safely get cached report
-const getCachedReport = () => {
-  try {
-    const cached = localStorage.getItem(CACHE_KEY);
-    return cached ? JSON.parse(cached) : null;
-  } catch (error) {
-    console.error("Error reading cached AI report:", error);
-    return null;
-  }
-};
-
 const AiAnalysisPage = () => {
-  // Load saved report immediately
-  const [report, setReport] = useState(() => getCachedReport());
-
-  const [loading, setLoading] = useState(() => !getCachedReport());
-
+  const [report, setReport] = useState(null);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  // Prevent duplicate initial API calls
-  const initialFetchStarted = useRef(false);
-
-  // Fetch AI analysis
+  // Fetch the AI analysis. The server saves one report per day,
+  // so opening the page again is cheap; "Refresh" asks for a new one.
   const fetchReport = async (forceRefresh = false) => {
-    // Don't call API if report is already cached
-    if (!forceRefresh && report) {
-      return;
-    }
-
     try {
       setLoading(true);
       setError("");
 
-      const response = await getAiAnalysis();
+      const response = await getAiAnalysis(forceRefresh);
 
       if (!response.success) {
         throw new Error(response.message || "Unable to generate report.");
       }
 
-      // Update React state
       setReport(response.data);
-
-      // Save report in localStorage
-      localStorage.setItem(CACHE_KEY, JSON.stringify(response.data));
     } catch (err) {
       console.error("AI Analysis Error:", err);
 
-      setError(err.message || "Something went wrong.");
+      setError(
+        err.response?.data?.message || err.message || "Something went wrong.",
+      );
     } finally {
       setLoading(false);
     }
   };
 
-  // Fetch only when there is no cached report
   useEffect(() => {
-    if (!report && !initialFetchStarted.current) {
-      initialFetchStarted.current = true;
-      fetchReport();
-    }
+    fetchReport();
   }, []);
 
   return (

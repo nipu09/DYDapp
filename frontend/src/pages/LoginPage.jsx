@@ -138,24 +138,6 @@ const LoginPage = () => {
             />
           </label>
 
-          {/* Remember Me and Forgot Password */}
-          <div className="-mt-[5px] flex items-center justify-between text-[10px] text-[#777]">
-            <label className="flex items-center gap-1.5">
-              <input
-                type="checkbox"
-                className="accent-[#a34ed3]"
-              />
-              Remember me
-            </label>
-
-            <a
-              href="#forgot"
-              className="text-ink underline underline-offset-[3px]"
-            >
-              Forgot password?
-            </a>
-          </div>
-
           {/* Error Message */}
           {error && (
             <p className="rounded-lg bg-red-50 p-3 text-xs font-semibold text-red-600">

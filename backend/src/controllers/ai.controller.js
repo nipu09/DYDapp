@@ -41,6 +41,7 @@ export const getWeeklyHabitReport = asyncHandler(
     const report = await generateWeeklyCoachReport({
       userId,
       today,
+      refresh: req.query.refresh === "true",
     });
 
     // 5. Send response
